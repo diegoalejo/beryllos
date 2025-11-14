@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - Berillos Jewelry Admin</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+</head>
+<body>
+  <div class="admin-container">
+    <!-- Header -->
+    <header class="admin-header">
+      <h1>💎 Berillos Jewelry - Panel de Administración</h1>
+      <div style="display: flex; gap: 1rem; align-items: center;">
+        <a href="dashboard.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Inventario</a>
+        <a href="sales.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Ventas</a>
+        <a href="audit.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Auditoría</a>
+        <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container">
+      <!-- Dashboard Stats -->
+      <div class="dashboard-stats" id="dashboardStats">
+        <!-- Las estadísticas se cargan dinámicamente -->
+      </div>
+
+      <!-- Toolbar -->
+      <div class="toolbar">
+        <div class="toolbar-actions">
+          <button class="btn-success" onclick="openAddModal()">
+            ➕ Agregar Joya
+          </button>
+          <button class="btn-export" onclick="exportInventory()">
+            📊 Exportar CSV
+          </button>
+        </div>
+
+        <div class="search-box">
+          <select id="statusFilter" onchange="filterInventory()">
+            <option value="">Todos los estados</option>
+            <option value="disponible">Disponible</option>
+            <option value="vendido">Vendido</option>
+            <option value="reservado">Reservado</option>
+          </select>
+
+          <select id="typeFilter" onchange="filterInventory()">
+            <option value="">Todos los tipos</option>
+            <option value="anillo">Anillos</option>
+            <option value="collar">Collares</option>
+            <option value="aretes">Aretes</option>
+            <option value="manilla">Manillas</option>
+            <option value="dije">Dijes</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Inventory Table -->
+      <div class="table-container">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Nombre</th>
+              <th>Tipo</th>
+              <th>Material</th>
+              <th>Piedra</th>
+              <th>Peso (g)</th>
+              <th>Costo Base</th>
+              <th>Precio Venta</th>
+              <th>Estado</th>
+              <th>Cantidad</th>
+              <th>Fecha Ingreso</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryTableBody">
+            <!-- Los datos se cargan dinámicamente -->
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Agregar/Editar Joya -->
+  <div class="modal" id="jewelryModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalTitle">Agregar Joya</h2>
+        <button class="close-modal" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <form class="modal-form" onsubmit="handleSaveJewelry(event)">
+          <input type="hidden" id="jewelryId">
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="nombre">Nombre *</label>
+              <input type="text" id="nombre" name="nombre" required>
+            </div>
+
+            <div class="form-group">
+              <label for="tipo">Tipo *</label>
+              <select id="tipo" name="tipo" required>
+                <option value="">Seleccionar...</option>
+                <option value="anillo">Anillo</option>
+                <option value="collar">Collar</option>
+                <option value="aretes">Aretes</option>
+                <option value="manilla">Manilla</option>
+                <option value="dije">Dije</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="material">Material *</label>
+              <input type="text" id="material" name="material" required placeholder="Ej: Oro 18k">
+            </div>
+
+            <div class="form-group">
+              <label for="piedra">Piedra</label>
+              <input type="text" id="piedra" name="piedra" placeholder="Ej: Esmeralda">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="peso">Peso (gramos)</label>
+              <input type="number" id="peso" name="peso" step="0.1" placeholder="0.0">
+            </div>
+
+            <div class="form-group">
+              <label for="cantidad">Cantidad *</label>
+              <input type="number" id="cantidad" name="cantidad" required min="0" value="1">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="costo_base">Costo Base *</label>
+              <input type="number" id="costo_base" name="costo_base" required min="0" placeholder="0">
+            </div>
+
+            <div class="form-group">
+              <label for="precio_venta">Precio de Venta *</label>
+              <input type="number" id="precio_venta" name="precio_venta" required min="0" placeholder="0">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="estado">Estado *</label>
+              <select id="estado" name="estado" required>
+                <option value="disponible">Disponible</option>
+                <option value="vendido">Vendido</option>
+                <option value="reservado">Reservado</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <!-- Placeholder para mantener el grid -->
+            </div>
+          </div>
+
+          <div class="form-group form-group-full">
+            <label for="notas">Notas</label>
+            <textarea id="notas" name="notas" rows="3" placeholder="Notas adicionales..."></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button>
+            <button type="submit" class="btn-save">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/admin.js"></script>
+</body>
+</html>

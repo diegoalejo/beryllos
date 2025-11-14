@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ventas - Berillos Jewelry Admin</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+</head>
+<body>
+  <div class="admin-container">
+    <!-- Header -->
+    <header class="admin-header">
+      <h1>💎 Berillos Jewelry - Panel de Administración</h1>
+      <div style="display: flex; gap: 1rem; align-items: center;">
+        <a href="dashboard.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Inventario</a>
+        <a href="sales.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem; background: rgba(255,255,255,0.2); border-radius: 4px;">Ventas</a>
+        <a href="audit.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Auditoría</a>
+        <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container">
+      <h2 style="color: var(--color-primary); margin-bottom: 2rem;">📊 Historial de Ventas</h2>
+
+      <!-- Sales Stats -->
+      <div class="dashboard-stats" id="salesStats">
+        <!-- Las estadísticas se cargan dinámicamente -->
+      </div>
+
+      <!-- Toolbar -->
+      <div class="toolbar">
+        <div class="search-box">
+          <input type="date" id="startDate" placeholder="Fecha inicio">
+          <input type="date" id="endDate" placeholder="Fecha fin">
+          <button class="btn-primary" onclick="filterSales()">Filtrar</button>
+        </div>
+
+        <button class="btn-export" onclick="exportSales()">
+          📥 Exportar CSV
+        </button>
+      </div>
+
+      <!-- Sales Table -->
+      <div class="table-container">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Producto</th>
+              <th>Cantidad</th>
+              <th>Precio Unit.</th>
+              <th>Total</th>
+              <th>Fecha</th>
+              <th>Método Pago</th>
+              <th>Cliente</th>
+            </tr>
+          </thead>
+          <tbody id="salesTableBody">
+            <!-- Los datos se cargan dinámicamente -->
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Scripts -->
+  <script src="../assets/js/config.js"></script>
+  <script>
+    // Verificar autenticación
+    if (!utils.isAuthenticated()) {
+      window.location.href = 'login.html';
+    }
+
+    let allSales = [];
+    let startDate = '';
+    let endDate = '';
+
+    // Inicializar
+    document.addEventListener('DOMContentLoaded', () => {
+      // Set default dates (last 30 days)
+      const today = new Date();
+      const last30Days = new Date(today);
+      last30Days.setDate(today.getDate() - 30);
+
+      document.getElementById('endDate').valueAsDate = today;
+      document.getElementById('startDate').valueAsDate = last30Days;
+
+      startDate = last30Days.toISOString().split('T')[0];
+      endDate = today.toISOString().split('T')[0];
+
+      loadSalesStats();
+      loadSales();
+    });
+
+    // Cargar estadísticas
+    async function loadSalesStats() {
+      try {
+        const url = `${CONFIG.API_URL}${CONFIG.ENDPOINTS.SALES_SUMMARY}?start_date=${startDate}&end_date=${endDate}`;
+        const response = await fetch(url, {
+          headers: utils.getAuthHeaders()
+        });
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            logout();
+            return;
+          }
+          throw new Error('Error al cargar estadísticas');
+        }
+
+        const stats = await response.json();
+        renderSalesStats(stats);
+
+      } catch (error) {
+        console.error('Error:', error);
+      }
+    }
+
+    // Renderizar estadísticas
+    function renderSalesStats(stats) {
+      const container = document.getElementById('salesStats');
+
+      const resumen = stats.resumen || { total_ventas: 0, monto_total: 0 };
+
+      container.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon">🛒</div>
+          <div class="stat-info">
+            <h3>${resumen.total_ventas || 0}</h3>
+            <p>Total Ventas</p>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">💰</div>
+          <div class="stat-info">
+            <h3>${utils.formatPrice(resumen.monto_total || 0)}</h3>
+            <p>Monto Total</p>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">📈</div>
+          <div class="stat-info">
+            <h3>${utils.formatPrice((resumen.monto_total || 0) / (resumen.total_ventas || 1))}</h3>
+            <p>Promedio por Venta</p>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">📅</div>
+          <div class="stat-info">
+            <h3>${Math.ceil((resumen.total_ventas || 0) / Math.max(1, diffDays(startDate, endDate)))}</h3>
+            <p>Ventas por Día</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // Calcular diferencia de días
+    function diffDays(date1, date2) {
+      const d1 = new Date(date1);
+      const d2 = new Date(date2);
+      const diff = Math.abs(d2 - d1);
+      return Math.ceil(diff / (1000 * 60 * 60 * 24)) || 1;
+    }
+
+    // Cargar ventas
+    async function loadSales() {
+      try {
+        const url = `${CONFIG.API_URL}${CONFIG.ENDPOINTS.SALES}?start_date=${startDate}&end_date=${endDate}&limit=500`;
+        const response = await fetch(url, {
+          headers: utils.getAuthHeaders()
+        });
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            logout();
+            return;
+          }
+          throw new Error('Error al cargar ventas');
+        }
+
+        allSales = await response.json();
+        renderSales();
+
+      } catch (error) {
+        console.error('Error:', error);
+        utils.showNotification('Error al cargar ventas', 'error');
+      }
+    }
+
+    // Renderizar tabla de ventas
+    function renderSales() {
+      const tbody = document.getElementById('salesTableBody');
+
+      if (allSales.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align: center; padding: 3rem; color: var(--color-gray-dark);">
+              No se encontraron ventas en el período seleccionado
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = allSales.map(sale => `
+        <tr>
+          <td>${sale.id}</td>
+          <td><strong>${sale.jewelry_nombre}</strong></td>
+          <td>${sale.cantidad}</td>
+          <td>${utils.formatPrice(sale.precio_unitario)}</td>
+          <td><strong style="color: var(--color-success);">${utils.formatPrice(sale.precio_total)}</strong></td>
+          <td>${utils.formatDateTime(sale.fecha_venta)}</td>
+          <td>${sale.metodo_pago || 'web'}</td>
+          <td>${sale.cliente_info || '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Filtrar ventas
+    function filterSales() {
+      startDate = document.getElementById('startDate').value;
+      endDate = document.getElementById('endDate').value;
+
+      if (!startDate || !endDate) {
+        utils.showNotification('Por favor selecciona ambas fechas', 'warning');
+        return;
+      }
+
+      loadSalesStats();
+      loadSales();
+    }
+
+    // Exportar ventas
+    async function exportSales() {
+      if (!startDate || !endDate) {
+        utils.showNotification('Por favor selecciona un rango de fechas', 'warning');
+        return;
+      }
+
+      try {
+        const url = `${CONFIG.API_URL}${CONFIG.ENDPOINTS.SALES_EXPORT}?start_date=${startDate}&end_date=${endDate}`;
+        const response = await fetch(url, {
+          headers: utils.getAuthHeaders()
+        });
+
+        if (!response.ok) {
+          throw new Error('Error al exportar ventas');
+        }
+
+        const blob = await response.blob();
+        const downloadUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = `ventas-${startDate}-a-${endDate}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(downloadUrl);
+        a.remove();
+
+        utils.showNotification('✓ Ventas exportadas exitosamente', 'success');
+
+      } catch (error) {
+        console.error('Error:', error);
+        utils.showNotification(error.message, 'error');
+      }
+    }
+
+    // Cerrar sesión
+    function logout() {
+      utils.removeToken();
+      window.location.href = 'login.html';
+    }
+  </script>
+</body>
+</html>

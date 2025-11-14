@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Auditoría - Berillos Jewelry Admin</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+</head>
+<body>
+  <div class="admin-container">
+    <!-- Header -->
+    <header class="admin-header">
+      <h1>💎 Berillos Jewelry - Panel de Administración</h1>
+      <div style="display: flex; gap: 1rem; align-items: center;">
+        <a href="dashboard.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Inventario</a>
+        <a href="sales.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem;">Ventas</a>
+        <a href="audit.html" style="color: white; text-decoration: none; padding: 0.5rem 1rem; background: rgba(255,255,255,0.2); border-radius: 4px;">Auditoría</a>
+        <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container">
+      <h2 style="color: var(--color-primary); margin-bottom: 2rem;">🔍 Historial de Cambios</h2>
+
+      <!-- Audit Stats -->
+      <div class="dashboard-stats" id="auditStats">
+        <!-- Las estadísticas se cargan dinámicamente -->
+      </div>
+
+      <!-- Toolbar -->
+      <div class="toolbar">
+        <div class="search-box">
+          <select id="actionFilter" onchange="filterAudit()">
+            <option value="">Todas las acciones</option>
+            <option value="CREAR">Crear</option>
+            <option value="ACTUALIZAR">Actualizar</option>
+            <option value="ELIMINAR">Eliminar</option>
+            <option value="VENTA">Venta</option>
+          </select>
+
+          <input type="date" id="startDate" placeholder="Fecha inicio">
+          <input type="date" id="endDate" placeholder="Fecha fin">
+          <button class="btn-primary" onclick="filterAudit()">Filtrar</button>
+        </div>
+      </div>
+
+      <!-- Audit Table -->
+      <div class="table-container">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Usuario</th>
+              <th>Acción</th>
+              <th>Producto</th>
+              <th>Campo</th>
+              <th>Valor Anterior</th>
+              <th>Valor Nuevo</th>
+              <th>Descripción</th>
+            </tr>
+          </thead>
+          <tbody id="auditTableBody">
+            <!-- Los datos se cargan dinámicamente -->
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Scripts -->
+  <script src="../assets/js/config.js"></script>
+  <script>
+    // Verificar autenticación
+    if (!utils.isAuthenticated()) {
+      window.location.href = 'login.html';
+    }
+
+    let allAudit = [];
+    let startDate = '';
+    let endDate = '';
+    let actionFilter = '';
+
+    // Inicializar
+    document.addEventListener('DOMContentLoaded', () => {
+      // Set default dates (last 7 days)
+      const today = new Date();
+      const last7Days = new Date(today);
+      last7Days.setDate(today.getDate() - 7);
+
+      document.getElementById('endDate').valueAsDate = today;
+      document.getElementById('startDate').valueAsDate = last7Days;
+
+      startDate = last7Days.toISOString().split('T')[0] + ' 00:00:00';
+      endDate = today.toISOString().split('T')[0] + ' 23:59:59';
+
+      loadAuditStats();
+      loadAudit();
+    });
+
+    // Cargar estadísticas
+    async function loadAuditStats() {
+      try {
+        const url = `${CONFIG.API_URL}${CONFIG.ENDPOINTS.AUDIT_STATS}`;
+        const response = await fetch(url, {
+          headers: utils.getAuthHeaders()
+        });
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            logout();
+            return;
+          }
+          throw new Error('Error al cargar estadísticas');
+        }
+
+        const stats = await response.json();
+        renderAuditStats(stats);
+
+      } catch (error) {
+        console.error('Error:', error);
+      }
+    }
+
+    // Renderizar estadísticas
+    function renderAuditStats(stats) {
+      const container = document.getElementById('auditStats');
+
+      container.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon">📝</div>
+          <div class="stat-info">
+            <h3>${stats.total_cambios || 0}</h3>
+            <p>Total de Cambios</p>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">📅</div>
+          <div class="stat-info">
+            <h3>${stats.cambios_semana || 0}</h3>
+            <p>Cambios esta Semana</p>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">👥</div>
+          <div class="stat-info">
+            <h3>${stats.por_usuario?.length || 0}</h3>
+            <p>Usuarios Activos</p>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">🔄</div>
+          <div class="stat-info">
+            <h3>${stats.por_accion?.reduce((sum, a) => sum + a.cantidad, 0) || 0}</h3>
+            <p>Operaciones Totales</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // Cargar auditoría
+    async function loadAudit() {
+      try {
+        let url = `${CONFIG.API_URL}${CONFIG.ENDPOINTS.AUDIT}?limit=200`;
+
+        if (startDate) url += `&start_date=${startDate}`;
+        if (endDate) url += `&end_date=${endDate}`;
+
+        const response = await fetch(url, {
+          headers: utils.getAuthHeaders()
+        });
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            logout();
+            return;
+          }
+          throw new Error('Error al cargar historial de auditoría');
+        }
+
+        allAudit = await response.json();
+
+        // Filtrar por acción si es necesario
+        if (actionFilter) {
+          allAudit = allAudit.filter(a => a.accion === actionFilter);
+        }
+
+        renderAudit();
+
+      } catch (error) {
+        console.error('Error:', error);
+        utils.showNotification('Error al cargar auditoría', 'error');
+      }
+    }
+
+    // Renderizar tabla de auditoría
+    function renderAudit() {
+      const tbody = document.getElementById('auditTableBody');
+
+      if (allAudit.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align: center; padding: 3rem; color: var(--color-gray-dark);">
+              No se encontraron registros de auditoría
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = allAudit.map(audit => {
+        const accionColor = {
+          'CREAR': 'var(--color-success)',
+          'ACTUALIZAR': 'var(--color-warning)',
+          'ELIMINAR': 'var(--color-danger)',
+          'VENTA': 'var(--color-primary)'
+        };
+
+        return `
+          <tr>
+            <td style="font-size: 0.875rem;">${utils.formatDateTime(audit.fecha)}</td>
+            <td><strong>${audit.username}</strong></td>
+            <td>
+              <span style="padding: 0.25rem 0.75rem; background: ${accionColor[audit.accion]}20; color: ${accionColor[audit.accion]}; border-radius: 4px; font-weight: 600; font-size: 0.875rem;">
+                ${audit.accion}
+              </span>
+            </td>
+            <td>${audit.jewelry_nombre || '-'}</td>
+            <td>${audit.campo_modificado || '-'}</td>
+            <td style="font-size: 0.875rem; max-width: 150px; overflow: hidden; text-overflow: ellipsis;">
+              ${formatValue(audit.valor_anterior)}
+            </td>
+            <td style="font-size: 0.875rem; max-width: 150px; overflow: hidden; text-overflow: ellipsis;">
+              ${formatValue(audit.valor_nuevo)}
+            </td>
+            <td style="font-size: 0.875rem; color: var(--color-gray-dark);">
+              ${audit.detalles || audit.descripcion || '-'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Formatear valores
+    function formatValue(value) {
+      if (!value) return '-';
+      if (typeof value === 'object') {
+        return JSON.stringify(value).substring(0, 50) + '...';
+      }
+      return value.toString().substring(0, 50);
+    }
+
+    // Filtrar auditoría
+    function filterAudit() {
+      const startInput = document.getElementById('startDate').value;
+      const endInput = document.getElementById('endDate').value;
+
+      if (startInput) startDate = startInput + ' 00:00:00';
+      if (endInput) endDate = endInput + ' 23:59:59';
+
+      actionFilter = document.getElementById('actionFilter').value;
+
+      loadAudit();
+    }
+
+    // Cerrar sesión
+    function logout() {
+      utils.removeToken();
+      window.location.href = 'login.html';
+    }
+  </script>
+</body>
+</html>
